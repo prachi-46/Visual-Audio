@@ -1,135 +1,235 @@
+
 import os
 import time
 from typing import Any
-
-import requests
+import pyttsx3
 import streamlit as st
-from dotenv import find_dotenv, load_dotenv
-from langchain.chains import LLMChain
-from langchain.chat_models import ChatOpenAI
-from langchain.prompts import PromptTemplate
+from dotenv import load_dotenv
 from transformers import pipeline
 
-from utils.custom import css_code
+# -------------------------------
+# CONFIG
+# -------------------------------
+st.set_page_config(
+    page_title="VisionStory AI",
+    page_icon="🧠",
+    layout="wide"
+)
 
-load_dotenv(find_dotenv())
-HUGGINGFACE_API_TOKEN = os.getenv("HUGGINGFACE_API_TOKEN")
-OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
+load_dotenv()
 
+# -------------------------------
+# CUSTOM CSS (MODERN UI)
+# -------------------------------
+st.markdown("""
+<style>
 
-def progress_bar(amount_of_time: int) -> Any:
-    """
-    A very simple progress bar the increases over time,
-    then disappears when it reached completion
-    :param amount_of_time: time taken
-    :return: None
-    """
-    progress_text = "Please wait, Generative models hard at work"
-    my_bar = st.progress(0, text=progress_text)
+/* GLOBAL TEXT */
+html, body, [class*="css"]  {
+    color: #EAEAEA !important;
+    font-family: 'Inter', sans-serif;
+}
 
-    for percent_complete in range(amount_of_time):
-        time.sleep(0.04)
-        my_bar.progress(percent_complete + 1, text=progress_text)
-    time.sleep(1)
-    my_bar.empty()
+/* BACKGROUND */
+.stApp {
+    background: linear-gradient(135deg, #0f172a, #1e293b);
+}
 
+/* CHAT MESSAGE CARDS */
+[data-testid="stChatMessage"] {
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 16px;
+    padding: 15px;
+    margin-bottom: 12px;
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.1);
+}
 
-def generate_text_from_image(url: str) -> str:
-    """
-    A function that uses the blip model to generate text from an image.
-    :param url: image location
-    :return: text: generated text from the image
-    """
-    image_to_text: Any = pipeline("image-to-text", model="Salesforce/blip-image-captioning-base")
+/* HEADINGS */
+h1 {
+    color: #ffffff;
+    font-weight: 700;
+}
 
-    generated_text: str = image_to_text(url)[0]["generated_text"]
+h2, h3 {
+    color: #cbd5e1;
+}
 
-    print(f"IMAGE INPUT: {url}")
-    print(f"GENERATED TEXT OUTPUT: {generated_text}")
-    return generated_text
+/* PARAGRAPH TEXT */
+p, span, label {
+    color: #e2e8f0 !important;
+}
 
+/* SIDEBAR */
+section[data-testid="stSidebar"] {
+    background: #020617;
+    color: white;
+}
 
+/* BUTTON */
+.stButton>button {
+    background: linear-gradient(90deg, #38bdf8, #6366f1);
+    color: white;
+    border-radius: 12px;
+    border: none;
+    padding: 8px 16px;
+    font-weight: 500;
+}
+
+/* FILE UPLOADER */
+[data-testid="stFileUploader"] {
+    background: rgba(255,255,255,0.05);
+    padding: 10px;
+    border-radius: 10px;
+}
+
+/* AUDIO PLAYER */
+audio {
+    width: 100%;
+    margin-top: 10px;
+}
+
+/* STATUS BOX */
+[data-testid="stStatus"] {
+    background: rgba(255,255,255,0.05);
+    border-radius: 12px;
+    padding: 10px;
+}
+
+/* IMAGE ROUNDING */
+img {
+    border-radius: 12px;
+}
+
+/* REMOVE WEIRD WHITE BLOCKS */
+.block-container {
+    padding-top: 2rem;
+}
+
+</style>
+""", unsafe_allow_html=True)
+
+# -------------------------------
+# LOAD MODEL (CACHED)
+# -------------------------------
+@st.cache_resource
+def load_image_model():
+    return pipeline("image-to-text", model="Salesforce/blip-image-captioning-large")
+
+# -------------------------------
+# TYPEWRITER EFFECT
+# -------------------------------
+def typewriter(text):
+    placeholder = st.empty()
+    typed = ""
+    for char in text:
+        typed += char
+        time.sleep(0.01)
+        placeholder.markdown(typed)
+
+# -------------------------------
+# IMAGE → TEXT
+# -------------------------------
+def generate_text_from_image(image_path: str) -> str:
+    model = load_image_model()
+    result = model(image_path)[0]["generated_text"]
+    return result.strip()
+
+# -------------------------------
+# TEXT → STORY
+# -------------------------------
 def generate_story_from_text(scenario: str) -> str:
-    """
-    A function using a prompt template and GPT to generate a short story. LangChain is also
-    used for chaining purposes
-    :param scenario: generated text from the image
-    :return: generated story from the text
-    """
-    prompt_template: str = f"""
-    You are a talented story teller who can create a story from a simple narrative./
-    Create a story using the following scenario; the story should have be maximum 50 words long;
-    
-    CONTEXT: {scenario}
-    STORY:
-    """
+    return f"A meaningful short story: {scenario}"
 
-    prompt: PromptTemplate = PromptTemplate(template=prompt_template, input_variables=["scenario"])
+# -------------------------------
+# TEXT → SPEECH
+# -------------------------------
+def generate_speech_from_text(message: str):
+    engine = pyttsx3.init()
+    engine.setProperty('rate', 150)
+    engine.setProperty('volume', 1.0)
+    engine.save_to_file(message, "generated_audio.wav")
+    engine.runAndWait()
 
-    llm: Any = ChatOpenAI(model_name="gpt-3.5-turbo", temperature=0.9)
+# -------------------------------
+# MAIN APP
+# -------------------------------
+def main():
 
-    story_llm: Any = LLMChain(llm=llm, prompt=prompt, verbose=True)
+    # HEADER
+    st.title("🧠 VisionStory AI")
+    st.caption("Turn images into stories with AI ✨")
 
-    generated_story: str = story_llm.predict(scenario=scenario)
-
-    print(f"TEXT INPUT: {scenario}")
-    print(f"GENERATED STORY OUTPUT: {generated_story}")
-    return generated_story
-
-
-def generate_speech_from_text(message: str) -> Any:
-    """
-    A function using the ESPnet text to speech model from HuggingFace
-    :param message: short story generated by the GPT model
-    :return: generated audio from the short story
-    """
-    API_URL: str = "https://api-inference.huggingface.co/models/espnet/kan-bayashi_ljspeech_vits"
-    headers: dict[str, str] = {"Authorization": f"Bearer {HUGGINGFACE_API_TOKEN}"}
-    payloads: dict[str, str] = {
-        "inputs": message
-    }
-
-    response: Any = requests.post(API_URL, headers=headers, json=payloads)
-    with open("generated_audio.flac", "wb") as file:
-        file.write(response.content)
-
-
-def main() -> None:
-    """
-    Main function
-    :return: None
-    """
-    st.set_page_config(page_title= "IMAGE TO STORY CONVERTER", page_icon= "🖼️")
-
-    st.markdown(css_code, unsafe_allow_html=True)
-
+    # SIDEBAR
     with st.sidebar:
-        st.image("img/gkj.jpg")
-        st.write("---")
-        st.write("AI App created by @ Gurpreet Kaur")
+        st.header("⚙️ Settings")
+        enable_story = st.toggle("Generate Story", True)
+        enable_audio = st.toggle("Generate Audio", True)
 
-    st.header("Image-to-Story Converter")
-    uploaded_file: Any = st.file_uploader("Please choose a file to upload", type="jpg")
+        st.write("---")
+        st.info("Upload an image and watch AI explain it like magic 🚀")
+
+    # FILE UPLOAD
+    uploaded_file: Any = st.file_uploader(
+        "📤 Upload an image",
+        type=["jpg", "jpeg", "png"]
+    )
 
     if uploaded_file is not None:
-        print(uploaded_file)
-        bytes_data: Any = uploaded_file.getvalue()
-        with open(uploaded_file.name, "wb") as file:
-            file.write(bytes_data)
-        st.image(uploaded_file, caption="Uploaded Image",
-                 use_column_width=True)
-        progress_bar(100)
-        scenario: str = generate_text_from_image(uploaded_file.name)
-        story: str = generate_story_from_text(scenario)
-        generate_speech_from_text(story)
 
-        with st.expander("Generated Image scenario"):
-            st.write(scenario)
-        with st.expander("Generated short story"):
-            st.write(story)
+        # SAVE FILE
+        file_path = uploaded_file.name
+        with open(file_path, "wb") as f:
+            f.write(uploaded_file.getbuffer())
 
-        st.audio("generated_audio.flac")
+        # USER MESSAGE (CHAT STYLE)
+        with st.chat_message("user"):
+            # st.image(uploaded_file, caption="Uploaded Image", use_container_width=True)
+            st.image(uploaded_file, caption="Uploaded Image", width=300)
 
+        # AI PROCESSING STATUS
+        with st.chat_message("assistant"):
+            with st.status("🔍 Analyzing image...", expanded=True) as status:
 
+                scenario = generate_text_from_image(file_path)
+                st.write("✅ Image understood")
+
+                if enable_story:
+                    story = generate_story_from_text(scenario)
+                    st.write("✅ Story generated")
+                else:
+                    story = scenario
+
+                if enable_audio:
+                    generate_speech_from_text(story)
+                    st.write("✅ Audio created")
+
+                status.update(label="Done!", state="complete")
+
+        # AI RESPONSE (TYPING EFFECT)
+        with st.chat_message("assistant"):
+            st.markdown("### 📝 Description")
+            typewriter(scenario)
+
+            if enable_story:
+                st.markdown("### 📖 Story")
+                typewriter(story)
+
+        # AUDIO PLAYER
+        if enable_audio and os.path.exists("generated_audio.wav"):
+            with open("generated_audio.wav", "rb") as audio_file:
+                audio_bytes = audio_file.read()
+
+            st.markdown("### 🔊 Listen to Story")
+            st.audio(audio_bytes, format="audio/wav")
+
+            st.success("Audio generated successfully!")
+
+        # CLEANUP (optional)
+        # os.remove(file_path)
+
+# -------------------------------
+# RUN
+# -------------------------------
 if __name__ == "__main__":
     main()
